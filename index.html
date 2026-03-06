@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermite Spline — Jigsaw Edge</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Fraunces:ital,wght@0,300;0,700;1,300&display=swap');
+
+:root {
+  --bg:       #f5f0e8;
+  --paper:    #faf7f2;
+  --ink:      #1a1612;
+  --muted:    #8a7f72;
+  --rule:     #d4ccbf;
+  --accent:   #c8410a;
+  --blue:     #1a4a7a;
+  --green:    #2d6a4f;
+  --gold:     #b5860d;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'JetBrains Mono', monospace;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  grid-template-rows: auto 1fr;
+}
+
+header {
+  grid-column: 1 / -1;
+  padding: 24px 36px 20px;
+  border-bottom: 2px solid var(--ink);
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  background: var(--paper);
+}
+
+h1 {
+  font-family: 'Fraunces', serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+h1 em {
+  font-style: italic;
+  color: var(--accent);
+}
+
+.subtitle {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Canvas area */
+.canvas-area {
+  position: relative;
+  padding: 32px;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+
+canvas#main {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--rule);
+}
+
+.hint {
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+/* Side panel */
+.panel {
+  padding: 28px 24px;
+  overflow-y: auto;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.section-title {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+
+/* Equation display */
+.eq-block {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 2;
+  border-left: 3px solid var(--accent);
+}
+
+.eq-block .eq-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.eq {
+  color: var(--ink);
+}
+
+.eq .var-t { color: var(--accent); font-weight: 600; }
+.eq .var-p { color: var(--blue); font-weight: 600; }
+.eq .var-m { color: var(--green); font-weight: 600; }
+.eq .coeff { color: var(--gold); }
+
+/* Live values */
+.coords-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.coord-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+}
+
+.coord-card .pt-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+}
+
+.coord-card .pt-val {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Controls */
+.ctrl-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ctrl-row label {
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: flex;
+  justify-content: space-between;
+}
+
+.ctrl-row label span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 1px;
+  background: var(--rule);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px; height: 12px;
+  background: var(--ink);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+input[type=range]:focus::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.toggle-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tog {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  transition: all 0.1s;
+  text-transform: uppercase;
+}
+
+.tog.active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.tog:hover:not(.active) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Basis function mini chart */
+#basis-canvas {
+  width: 100%;
+  display: block;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+/* Legend */
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 10px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.swatch {
+  width: 24px; height: 2px; flex-shrink: 0;
+}
+.swatch.circle {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Cubic <em>Hermite</em> Spline</h1>
+    <div class="subtitle">Jigsaw Edge — Interactive Mathematical Visualizer</div>
+  </div>
+</header>
+
+<!-- Canvas -->
+<div class="canvas-area">
+  <canvas id="main" width="760" height="460"></canvas>
+  <div class="hint">
+    Kéo các điểm <strong style="color:var(--blue)">P₁ P₂ P₃</strong> để thay đổi hình dạng nút &nbsp;·&nbsp;
+    Kéo mũi tên <strong style="color:var(--green)">m</strong> để điều chỉnh tangent &nbsp;·&nbsp;
+    Các điểm <strong>P₀ P₄</strong> cố định (đầu/cuối cạnh)
+  </div>
+</div>
+
+<!-- Panel -->
+<div class="panel">
+
+  <!-- Equation -->
+  <div>
+    <div class="section-title">Công thức Hermite</div>
+    <div class="eq-block">
+      <div class="eq-label">Đoạn i — P(t), t ∈ [0,1]</div>
+      <div class="eq">
+        <span class="var-p">P</span>(<span class="var-t">t</span>) =<br>
+        &nbsp;<span class="coeff">h₀₀</span>(<span class="var-t">t</span>)·<span class="var-p">Pᵢ</span> +
+        <span class="coeff">h₁₀</span>(<span class="var-t">t</span>)·<span class="var-m">mᵢ</span> +<br>
+        &nbsp;<span class="coeff">h₀₁</span>(<span class="var-t">t</span>)·<span class="var-p">Pᵢ₊₁</span> +
+        <span class="coeff">h₁₁</span>(<span class="var-t">t</span>)·<span class="var-m">mᵢ₊₁</span>
+      </div>
+    </div>
+    <div class="eq-block" style="margin-top:8px; border-left-color: var(--gold)">
+      <div class="eq-label">Basis functions</div>
+      <div class="eq" style="font-size:11px; line-height:1.9">
+        <span class="coeff">h₀₀</span> = 2<span class="var-t">t</span>³ − 3<span class="var-t">t</span>² + 1<br>
+        <span class="coeff">h₁₀</span> = <span class="var-t">t</span>³ − 2<span class="var-t">t</span>² + <span class="var-t">t</span><br>
+        <span class="coeff">h₀₁</span> = −2<span class="var-t">t</span>³ + 3<span class="var-t">t</span>²<br>
+        <span class="coeff">h₁₁</span> = <span class="var-t">t</span>³ − <span class="var-t">t</span>²
+      </div>
+    </div>
+  </div>
+
+  <!-- Basis chart -->
+  <div>
+    <div class="section-title">Basis Functions h₀₀ h₁₀ h₀₁ h₁₁</div>
+    <canvas id="basis-canvas" width="272" height="120"></canvas>
+    <div class="legend" style="margin-top:8px">
+      <div class="legend-item"><div class="swatch" style="background:#c8410a;height:2px"></div>h₀₀ — trọng số P₀</div>
+      <div class="legend-item"><div class="swatch" style="background:#1a4a7a;height:2px"></div>h₁₀ — trọng số m₀</div>
+      <div class="legend-item"><div class="swatch" style="background:#2d6a4f;height:2px"></div>h₀₁ — trọng số P₁</div>
+      <div class="legend-item"><div class="swatch" style="background:#b5860d;height:2px"></div>h₁₁ — trọng số m₁</div>
+    </div>
+  </div>
+
+  <!-- Live coords -->
+  <div>
+    <div class="section-title">Tọa độ hiện tại</div>
+    <div class="coords-grid" id="coords-grid">
+      <!-- filled by JS -->
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div>
+    <div class="section-title">Tham số</div>
+
+    <div class="ctrl-row">
+      <label>Tab / Blank (direction) <span id="dir-val">Tab (+1)</span></label>
+      <input type="range" id="ctrl-dir" min="-1" max="1" step="2" value="1">
+    </div>
+
+    <div class="ctrl-row">
+      <label>Vị trí tâm nút (c) <span id="c-val">0.50</span></label>
+      <input type="range" id="ctrl-c" min="0.25" max="0.75" step="0.01" value="0.50">
+    </div>
+
+    <div class="ctrl-row">
+      <label>Chiều cao nút (h) <span id="h-val">0.30</span></label>
+      <input type="range" id="ctrl-h" min="0.05" max="0.55" step="0.01" value="0.30">
+    </div>
+
+    <div class="ctrl-row">
+      <label>Độ rộng nút (w) <span id="w-val">0.35</span></label>
+      <input type="range" id="ctrl-w" min="0.15" max="0.55" step="0.01" value="0.35">
+    </div>
+
+    <div class="ctrl-row">
+      <label>Tangent scale (s) <span id="s-val">1.0</span></label>
+      <input type="range" id="ctrl-s" min="0.1" max="3.0" step="0.05" value="1.0">
+    </div>
+  </div>
+
+  <!-- Visibility toggles -->
+  <div>
+    <div class="section-title">Hiển thị</div>
+    <div class="toggle-row">
+      <button class="tog active" data-key="curve">Curve</button>
+      <button class="tog active" data-key="skeleton">Skeleton</button>
+      <button class="tog active" data-key="tangents">Tangents</button>
+      <button class="tog active" data-key="segments">Segments</button>
+      <button class="tog active" data-key="tparam">t-marker</button>
+      <button class="tog active" data-key="labels">Labels</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── Canvas setup ────────────────────────────────────────────────
+const cvs = document.getElementById('main');
+const ctx = cvs.getContext('2d');
+const W = cvs.width, H = cvs.height;
+
+// ─── Hermite basis functions ────────────────────────────────────
+const h00 = t => 2*t**3 - 3*t**2 + 1;
+const h10 = t => t**3 - 2*t**2 + t;
+const h01 = t => -2*t**3 + 3*t**2;
+const h11 = t => t**3 - t**2;
+
+function hermite(P0, m0, P1, m1, t) {
+  return {
+    x: h00(t)*P0.x + h10(t)*m0.x + h01(t)*P1.x + h11(t)*m1.x,
+    y: h00(t)*P0.y + h10(t)*m0.y + h01(t)*P1.y + h11(t)*m1.y,
+  };
+}
+
+// ─── State ──────────────────────────────────────────────────────
+// Edge runs horizontally from left to right in canvas
+// P0 = left endpoint, P4 = right endpoint (fixed)
+// P1 = shoulder left, P2 = knob tip, P3 = shoulder right
+
+const PAD_X = 80, PAD_Y = 140;
+const edgeLen = W - PAD_X * 2;
+const edgeY = H / 2;
+
+// Parameters (driven by sliders or dragging)
+let params = { dir: 1, c: 0.50, h: 0.30, w: 0.35, s: 1.0 };
+
+// 5 control points (world coords)
+let pts = [];
+// 4 tangent vectors (one per knot, stored as {dx,dy} in canvas units)
+let tangents = [];
+
+// Visibility
+const vis = { curve: true, skeleton: true, tangents: true, segments: true, tparam: true, labels: true };
+
+// t-marker
+let tMarker = 0.5;
+
+function buildFromParams() {
+  const x0 = PAD_X, x4 = W - PAD_X, y = edgeY;
+  const L = edgeLen;
+  const { dir, c, h, w, s } = params;
+
+  const tipH = dir * h * L;       // vertical displacement of knob tip
+  const halfW = w * L / 2;        // half-width of knob
+
+  pts = [
+    { x: x0,              y: y           },  // P0 — fixed left
+    { x: x0 + (c - w/2 - 0.05)*L, y: y  },  // P1 — shoulder left
+    { x: x0 + c*L,        y: y - tipH   },  // P2 — knob tip
+    { x: x0 + (c + w/2 + 0.05)*L, y: y  },  // P3 — shoulder right
+    { x: x4,              y: y           },  // P4 — fixed right
+  ];
+
+  // Tangents: approximate via Catmull-Rom style (average of adjacent chords)
+  // but scale by s
+  function catmullTangent(pPrev, pNext) {
+    return { x: s * (pNext.x - pPrev.x) / 2, y: s * (pNext.y - pPrev.y) / 2 };
+  }
+
+  tangents = [
+    catmullTangent({ x: pts[0].x - (pts[1].x - pts[0].x), y: pts[0].y }, pts[1]),  // m0
+    catmullTangent(pts[0], pts[2]),  // m1
+    catmullTangent(pts[1], pts[3]),  // m2
+    catmullTangent(pts[2], pts[4]),  // m3
+    catmullTangent(pts[3], { x: pts[4].x + (pts[4].x - pts[3].x), y: pts[4].y }), // m4
+  ];
+}
+
+// ─── Drawing ────────────────────────────────────────────────────
+const COLS = {
+  curve:    '#1a1612',
+  seg0:     '#c8410a',
+  seg1:     '#1a4a7a',
+  seg2:     '#2d6a4f',
+  pt_fixed: '#1a1612',
+  pt_drag:  '#c8410a',
+  pt_tip:   '#b5860d',
+  tangent:  '#2d6a4f',
+  skeleton: '#d4ccbf',
+  tmarker:  '#c8410a',
+  segcolors: ['#c8410a','#1a4a7a','#2d6a4f'],
+};
+
+function evalEdge(nSamples = 300) {
+  // 3 Hermite segments: [P0→P1, P1→P2, P2→P3... wait we have 5 pts = 4 segments? 
+  // Actually we split into 3 segments: P0-P1, P1-P2-P3 (knob), P3-P4
+  // Or more naturally: 4 segments P0P1, P1P2, P2P3, P3P4
+  // Each with its own pair of tangents.
+  const segs = [
+    [pts[0], tangents[0], pts[1], tangents[1]],
+    [pts[1], tangents[1], pts[2], tangents[2]],
+    [pts[2], tangents[2], pts[3], tangents[3]],
+    [pts[3], tangents[3], pts[4], tangents[4]],
+  ];
+  return segs;
+}
+
+function sampleSeg(seg, n=80) {
+  const [P0, m0, P1, m1] = seg;
+  const pts_ = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    pts_.push(hermite(P0, m0, P1, m1, t));
+  }
+  return pts_;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Background grid (blueprint feel)
+  ctx.save();
+  ctx.strokeStyle = '#e8e3da';
+  ctx.lineWidth = 0.5;
+  const GRID = 40;
+  for (let x = 0; x < W; x += GRID) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = 0; y < H; y += GRID) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  // Axis line (the "flat" edge baseline)
+  ctx.strokeStyle = '#c8c0b0';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(PAD_X, edgeY); ctx.lineTo(W-PAD_X, edgeY); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  const segs = evalEdge();
+
+  // ── Draw curve segments ───────────────────────────────────────
+  if (vis.curve) {
+    segs.forEach((seg, si) => {
+      const segPts = sampleSeg(seg, 100);
+      ctx.beginPath();
+      segPts.forEach((p,i) => i===0 ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y));
+      ctx.strokeStyle = vis.segments ? COLS.segcolors[si % 3] : COLS.curve;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    });
+  }
+
+  // ── Skeleton (control polygon) ────────────────────────────────
+  if (vis.skeleton) {
+    ctx.beginPath();
+    pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+    ctx.strokeStyle = COLS.skeleton;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // ── Tangent vectors ───────────────────────────────────────────
+  if (vis.tangents) {
+    pts.forEach((p, i) => {
+      const m = tangents[i];
+      const scale = 0.6; // visual scale
+      const ex = p.x + m.x * scale, ey = p.y + m.y * scale;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(ex, ey);
+      ctx.strokeStyle = COLS.tangent;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // arrowhead
+      const ang = Math.atan2(ey - p.y, ex - p.x);
+      const al = 7;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex - al*Math.cos(ang-0.4), ey - al*Math.sin(ang-0.4));
+      ctx.lineTo(ex - al*Math.cos(ang+0.4), ey - al*Math.sin(ang+0.4));
+      ctx.closePath();
+      ctx.fillStyle = COLS.tangent;
+      ctx.fill();
+    });
+  }
+
+  // ── t-marker ──────────────────────────────────────────────────
+  if (vis.tparam) {
+    // tMarker ∈ [0,1] maps across all 4 segments
+    const totalSegs = segs.length;
+    const globalT = tMarker * totalSegs;
+    const si = Math.min(Math.floor(globalT), totalSegs - 1);
+    const localT = globalT - si;
+    const [P0, m0, P1, m1] = segs[si];
+    const mp = hermite(P0, m0, P1, m1, localT);
+
+    // Vertical line at t
+    ctx.save();
+    ctx.strokeStyle = COLS.tmarker;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(mp.x, 0); ctx.lineTo(mp.x, H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Point on curve
+    ctx.beginPath();
+    ctx.arc(mp.x, mp.y, 6, 0, Math.PI*2);
+    ctx.fillStyle = COLS.tmarker;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(mp.x, mp.y, 3, 0, Math.PI*2);
+    ctx.fillStyle = '#f5f0e8';
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = COLS.tmarker;
+    ctx.font = '11px JetBrains Mono, monospace';
+    ctx.fillText(`t = ${tMarker.toFixed(2)}`, mp.x + 10, mp.y - 10);
+  }
+
+  // ── Control points ────────────────────────────────────────────
+  pts.forEach((p, i) => {
+    const isFixed = i === 0 || i === 4;
+    const isTip   = i === 2;
+    const color   = isFixed ? COLS.pt_fixed : isTip ? COLS.pt_tip : COLS.pt_drag;
+    const r       = isFixed ? 5 : 8;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (!isFixed) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r - 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#faf7f2';
+      ctx.fill();
+    }
+
+    // Labels
+    if (vis.labels) {
+      const names = ['P₀', 'P₁', 'P₂', 'P₃', 'P₄'];
+      ctx.fillStyle = color;
+      ctx.font = 'bold 12px JetBrains Mono, monospace';
+      ctx.fillText(names[i], p.x + 10, p.y - 10);
+
+      // Coordinates
+      ctx.fillStyle = '#8a7f72';
+      ctx.font = '9px JetBrains Mono, monospace';
+      const nx = ((p.x - PAD_X) / edgeLen).toFixed(2);
+      const ny = (-(p.y - edgeY) / (edgeLen * 0.5)).toFixed(2);
+      ctx.fillText(`(${nx}, ${ny})`, p.x + 10, p.y + 3);
+    }
+  });
+
+  // ── Segment labels ────────────────────────────────────────────
+  if (vis.labels && vis.segments) {
+    const segLabels = ['seg 0', 'seg 1', 'seg 2', 'seg 3'];
+    segs.forEach((seg, si) => {
+      const mid = hermite(seg[0], seg[1], seg[2], seg[3], 0.5);
+      ctx.fillStyle = COLS.segcolors[si % 3];
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.fillText(segLabels[si], mid.x - 18, mid.y + (params.dir > 0 ? -16 : 16));
+    });
+  }
+
+  // ── Measure annotations ───────────────────────────────────────
+  if (vis.labels) {
+    const p2 = pts[2];
+    // Height annotation
+    ctx.save();
+    ctx.strokeStyle = '#b5860d';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(p2.x, edgeY); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#b5860d';
+    ctx.font = '10px JetBrains Mono, monospace';
+    const hLabel = `h = ${Math.abs((p2.y - edgeY) / edgeLen).toFixed(2)}L`;
+    ctx.fillText(hLabel, p2.x + 6, (edgeY + p2.y) / 2);
+    ctx.restore();
+
+    // Width annotation
+    ctx.save();
+    ctx.strokeStyle = '#1a4a7a';
+    ctx.lineWidth = 1;
+    const p1 = pts[1], p3 = pts[3];
+    const annoY = edgeY + (params.dir > 0 ? 28 : -28);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, annoY); ctx.lineTo(p3.x, annoY); ctx.stroke();
+    // ticks
+    [[p1.x, annoY], [p3.x, annoY]].forEach(([x,y]) => {
+      ctx.beginPath(); ctx.moveTo(x, y-5); ctx.lineTo(x, y+5); ctx.stroke();
+    });
+    ctx.fillStyle = '#1a4a7a';
+    ctx.font = '10px JetBrains Mono, monospace';
+    const wLabel = `w = ${params.w.toFixed(2)}L`;
+    ctx.fillText(wLabel, (p1.x + p3.x)/2 - 20, annoY + (params.dir > 0 ? 14 : -6));
+    ctx.restore();
+  }
+
+  updateCoordCards();
+}
+
+// ─── Basis function mini chart ────────────────────────────────────
+function drawBasis() {
+  const bc = document.getElementById('basis-canvas');
+  const bctx = bc.getContext('2d');
+  const bW = bc.width, bH = bc.height;
+  bctx.clearRect(0, 0, bW, bH);
+
+  bctx.fillStyle = '#faf7f2';
+  bctx.fillRect(0, 0, bW, bH);
+
+  // Grid
+  bctx.strokeStyle = '#e8e3da'; bctx.lineWidth = 0.5;
+  bctx.beginPath(); bctx.moveTo(0, bH/2); bctx.lineTo(bW, bH/2); bctx.stroke();
+  bctx.beginPath(); bctx.moveTo(bW*0.5, 0); bctx.lineTo(bW*0.5, bH); bctx.stroke();
+
+  const funcs = [
+    { fn: h00, color: '#c8410a' },
+    { fn: h10, color: '#1a4a7a' },
+    { fn: h01, color: '#2d6a4f' },
+    { fn: h11, color: '#b5860d' },
+  ];
+
+  const N = 200;
+  funcs.forEach(({ fn, color }) => {
+    bctx.beginPath();
+    bctx.strokeStyle = color;
+    bctx.lineWidth = 1.5;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const v = fn(t);
+      const sx = t * bW;
+      const sy = bH/2 - v * (bH * 0.38);
+      i === 0 ? bctx.moveTo(sx, sy) : bctx.lineTo(sx, sy);
+    }
+    bctx.stroke();
+  });
+
+  // Axes labels
+  bctx.fillStyle = '#8a7f72';
+  bctx.font = '9px JetBrains Mono, monospace';
+  bctx.fillText('0', 2, bH/2 - 3);
+  bctx.fillText('1', bW - 10, bH/2 - 3);
+  bctx.fillText('t', bW - 8, bH - 4);
+}
+
+// ─── Coord cards ─────────────────────────────────────────────────
+function updateCoordCards() {
+  const grid = document.getElementById('coords-grid');
+  const names = ['P₀ (fixed)', 'P₁ (shoulder L)', 'P₂ (tip)', 'P₃ (shoulder R)', 'P₄ (fixed)'];
+  const colors = ['#1a1612','#c8410a','#b5860d','#c8410a','#1a1612'];
+  grid.innerHTML = pts.map((p, i) => {
+    const nx = ((p.x - PAD_X) / edgeLen).toFixed(3);
+    const ny = (-(p.y - edgeY) / (edgeLen * 0.5)).toFixed(3);
+    return `<div class="coord-card">
+      <div class="pt-label" style="color:${colors[i]}">${names[i]}</div>
+      <div class="pt-val">(${nx}, ${ny})</div>
+    </div>`;
+  }).join('');
+}
+
+// ─── Drag logic ───────────────────────────────────────────────────
+let dragging = null;  // { type: 'pt'|'tangent', idx }
+let tDragging = false;
+
+function getPos(e) {
+  const r = cvs.getBoundingClientRect();
+  const scaleX = W / r.width;
+  const scaleY = H / r.height;
+  const touch = e.touches ? e.touches[0] : e;
+  return { x: (touch.clientX - r.left) * scaleX, y: (touch.clientY - r.top) * scaleY };
+}
+
+function hitTest(pos) {
+  // Check control points (skip P0, P4)
+  for (let i = 1; i <= 3; i++) {
+    const dx = pos.x - pts[i].x, dy = pos.y - pts[i].y;
+    if (Math.hypot(dx, dy) < 14) return { type: 'pt', idx: i };
+  }
+  // Check tangent tips
+  const scale = 0.6;
+  for (let i = 0; i < tangents.length; i++) {
+    const m = tangents[i];
+    const ex = pts[i].x + m.x * scale, ey = pts[i].y + m.y * scale;
+    const dx = pos.x - ex, dy = pos.y - ey;
+    if (Math.hypot(dx, dy) < 12) return { type: 'tangent', idx: i };
+  }
+  return null;
+}
+
+cvs.addEventListener('mousedown', e => {
+  const pos = getPos(e);
+  const hit = hitTest(pos);
+  if (hit) {
+    dragging = hit;
+    cvs.style.cursor = 'grabbing';
+  } else {
+    // Click to set t-marker
+    const tx = Math.max(PAD_X, Math.min(pos.x, W - PAD_X));
+    tMarker = (tx - PAD_X) / edgeLen;
+    draw();
+  }
+});
+
+cvs.addEventListener('mousemove', e => {
+  const pos = getPos(e);
+  if (!dragging) {
+    const hit = hitTest(pos);
+    cvs.style.cursor = hit ? 'grab' : 'crosshair';
+    return;
+  }
+
+  if (dragging.type === 'pt') {
+    const i = dragging.idx;
+    // Constrain: P1 and P3 can only move on x (to keep them on baseline-ish)
+    //            P2 (tip) can move freely
+    if (i === 2) {
+      pts[i].x = pos.x;
+      pts[i].y = pos.y;
+    } else {
+      // Clamp x between neighbors
+      pts[i].x = Math.max(pts[i-1].x + 10, Math.min(pts[i+1].x - 10, pos.x));
+      pts[i].y = pos.y;
+    }
+    // Recompute derived params from point positions
+    syncParamsFromPts();
+    syncTangents();
+  } else if (dragging.type === 'tangent') {
+    const i = dragging.idx;
+    const scale = 0.6;
+    tangents[i] = {
+      x: (pos.x - pts[i].x) / scale,
+      y: (pos.y - pts[i].y) / scale,
+    };
+  }
+  draw();
+});
+
+cvs.addEventListener('mouseup', () => { dragging = null; cvs.style.cursor = 'crosshair'; });
+cvs.addEventListener('mouseleave', () => { dragging = null; });
+
+function syncParamsFromPts() {
+  params.c = (pts[2].x - PAD_X) / edgeLen;
+  params.h = Math.abs(pts[2].y - edgeY) / (edgeLen * 0.5);
+  params.dir = pts[2].y < edgeY ? 1 : -1;
+  const w = (pts[3].x - pts[1].x) / edgeLen - 0.10;
+  params.w = Math.max(0.15, Math.min(0.55, w));
+  // sync sliders
+  document.getElementById('ctrl-c').value = params.c;
+  document.getElementById('c-val').textContent = params.c.toFixed(2);
+  document.getElementById('ctrl-h').value = params.h;
+  document.getElementById('h-val').textContent = params.h.toFixed(2);
+  document.getElementById('ctrl-w').value = params.w;
+  document.getElementById('w-val').textContent = params.w.toFixed(2);
+  document.getElementById('ctrl-dir').value = params.dir;
+  document.getElementById('dir-val').textContent = params.dir > 0 ? 'Tab (+1)' : 'Blank (−1)';
+}
+
+function syncTangents() {
+  function catmullTangent(pPrev, pNext) {
+    return { x: params.s * (pNext.x - pPrev.x) / 2, y: params.s * (pNext.y - pPrev.y) / 2 };
+  }
+  tangents[0] = catmullTangent({ x: pts[0].x - (pts[1].x - pts[0].x), y: pts[0].y }, pts[1]);
+  tangents[1] = catmullTangent(pts[0], pts[2]);
+  tangents[2] = catmullTangent(pts[1], pts[3]);
+  tangents[3] = catmullTangent(pts[2], pts[4]);
+  tangents[4] = catmullTangent(pts[3], { x: pts[4].x + (pts[4].x - pts[3].x), y: pts[4].y });
+}
+
+// ─── Sliders ──────────────────────────────────────────────────────
+function wireSlider(id, key, valId, fmt) {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    params[key] = +el.value;
+    document.getElementById(valId).textContent = fmt(params[key]);
+    buildFromParams();
+    draw();
+  });
+}
+
+wireSlider('ctrl-dir', 'dir', 'dir-val', v => v > 0 ? 'Tab (+1)' : 'Blank (−1)');
+wireSlider('ctrl-c',   'c',   'c-val',   v => v.toFixed(2));
+wireSlider('ctrl-h',   'h',   'h-val',   v => v.toFixed(2));
+wireSlider('ctrl-w',   'w',   'w-val',   v => v.toFixed(2));
+wireSlider('ctrl-s',   's',   's-val',   v => v.toFixed(1));
+
+// ─── Toggles ─────────────────────────────────────────────────────
+document.querySelectorAll('.tog').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.key;
+    vis[k] = !vis[k];
+    btn.classList.toggle('active', vis[k]);
+    draw();
+  });
+});
+
+// ─── Init ─────────────────────────────────────────────────────────
+buildFromParams();
+draw();
+drawBasis();
+</script>
+</body>
+</html>
